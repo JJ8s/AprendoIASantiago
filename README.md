@@ -14,10 +14,10 @@ con ML Kit. Caso de estudio *Triskeledu SpA* · asignatura DSY1105 · Duoc UC. T
 
 | Integrante | Responsabilidad principal |
 | ----- | ----- |
-| **Jordy** | Base de datos Room, repositorios, lógica de dominio, GPS/ML Kit, pruebas unitarias, integración con microservicios |
-| **Alejandro** | Interfaz Compose, navegación por roles, paneles Admin y Creador de Contenido, multimedia (ExoPlayer), pruebas en emulador |
+| **Jordy Solis** | Base de datos Room, repositorios, lógica de dominio, GPS/ML Kit, pruebas unitarias, integración con microservicios |
+| **Alejandro Chandia** | Interfaz Compose, navegación por roles, paneles Admin y Creador de Contenido, multimedia (ExoPlayer), pruebas en emulador |
 
-> Completar con apellidos, número de equipo y el enlace al tablero de Trello (ver sección 12).
+
 
 ## 3. Funcionalidades
 
@@ -75,37 +75,77 @@ Cada API usa su propio cliente Retrofit; ninguna escribe en Room ni se mezcla co
 
 ## 5. Pasos para ejecutar
 
-**Requisitos:** Android Studio reciente (AGP 9.x), JDK 17+, Maven (o el de IntelliJ), emulador Pixel 7 API 35 o teléfono Android 7+.
+**Requisitos:** Android Studio reciente (AGP 9.x), JDK 17+, Docker Desktop (o Maven para ejecución local), emulador Pixel 7 API 35 o teléfono físico Android 7+ (API 24+).
 
-1. **Microservicios** (dos terminales):
-   ```
-   cd microservicios/usuarios-service  && mvn spring-boot:run     # puerto 8081
-   cd microservicios/contenido-service && mvn spring-boot:run     # puerto 8082
-   ```
-   Usan H2 en archivo (sin instalar nada). Para MySQL: `docker compose up -d` en `microservicios/` y agregar
-   `-Dspring-boot.run.arguments=--spring.profiles.active=mysql`.
-2. **App:** abrir la carpeta en Android Studio → *Gradle Sync* → elegir el emulador → **Run ▶**.
-   Teléfono real: `./gradlew assembleDebug -PurlUsuarios=http://IP_DEL_PC:8081/api/ -PurlContenido=http://IP_DEL_PC:8082/api/`
-   (teléfono y PC en la misma red wifi).
-3. **Ingresar** con `Admin/123`, `GenCont/123`, `demo/demo1234` o registrar un jugador nuevo (sección 7).
-4. **Pruebas:** `./gradlew test` (app) y `mvn test` (cada microservicio). Cobertura: ver `docs/PRUEBAS_Y_COBERTURA.md`.
-5. **APK firmado:** ver `docs/GUIA_APK_FIRMADO.md` (`keytool` → `keystore.properties` → `./gradlew assembleRelease`).
-   El APK queda en `app/build/outputs/apk/release/app-release.apk`; cópialo a `entrega/` junto al `.jks`.
+1. **Levantar el backend (MySQL + microservicios):**
+    - **Opción recomendada — Todo en Docker** (MySQL en `3306`, `usuarios-service` en `8081` y `contenido-service` en `8082`):
+      ```bash
+      cd microservicios
+      docker compose --profile completo up -d --build
+      docker compose ps
+      ```
+    - **Opción alternativa — Solo MySQL en Docker + microservicios con Maven** (en tres terminales):
+      ```bash
+      cd microservicios && docker compose up -d
+      cd microservicios/usuarios-service  && mvn spring-boot:run "-Dspring-boot.run.profiles=mysql"
+      cd microservicios/contenido-service && mvn spring-boot:run "-Dspring-boot.run.profiles=mysql"
+      ```
+      *(Sin el perfil `mysql`, `mvn spring-boot:run` levanta ambos servicios usando H2 local).*
 
-> Si cambia el esquema de Room o la URL del video de ejemplo, desinstala la app del emulador antes de volver a ejecutar.
+2. **Ejecutar la app Android:**
+    - **En emulador:** abrir la carpeta del proyecto en Android Studio → *Gradle Sync* → elegir el emulador → **Run ▶** (usa `http://10.0.2.2:8081/api/` y `http://10.0.2.2:8082/api/` por defecto).
+    - **En teléfono físico por USB con `adb reverse` (recomendado):**
+        1. Conectar el celular con depuración USB activa y crear el túnel de puertos desde la terminal de Android Studio:
+           ```bash
+           adb devices
+           adb reverse tcp:8081 tcp:8081
+           adb reverse tcp:8082 tcp:8082
+           adb reverse --list
+           ```
+        2. Agregar en `gradle.properties` (raíz del proyecto):
+           ```properties
+           urlUsuarios=http://localhost:8081/api/
+           urlContenido=http://localhost:8082/api/
+           ```
+        3. Ejecutar *Gradle Sync* y luego **Run ▶** sobre el dispositivo físico. *(Al volver al emulador, quitar esas dos líneas de `gradle.properties` y sincronizar).*
+    - **En teléfono físico por Wi-Fi (alternativa):** con el PC y el celular en la misma red y los puertos `8081`/`8082` abiertos en el firewall:
+      ```bash
+      ./gradlew assembleDebug -PurlUsuarios=http://IP_DEL_PC:8081/api/ -PurlContenido=http://IP_DEL_PC:8082/api/
+      ```
+
+3. **Ingresar a la aplicación:** iniciar sesión con `Admin/123`, `GenCont/123`, `demo/demo1234` o registrar un jugador nuevo (ver sección 7).
+
+4. **Ejecutar pruebas unitarias y comprobar cobertura:**
+    - **App Android (200 pruebas con JUnit 5, Kotest y MockK):**
+      ```bash
+      ./gradlew testDebugUnitTest --rerun-tasks
+      ```
+      El reporte HTML se genera en `app/build/reports/tests/testDebugUnitTest/index.html`. Para ver el porcentaje de cobertura en Android Studio: clic derecho en `app/src/test/java` → *More Run/Debug* → *Run 'Tests in java' with Coverage* (detalle en `docs/PRUEBAS_Y_COBERTURA.md`).
+    - **Microservicios:** ejecutar `mvn test` dentro de `microservicios/usuarios-service` y `microservicios/contenido-service`.
+
+5. **Generar y verificar el APK firmado:**
+    - Seguir `docs/GUIA_APK_FIRMADO.md` (`keytool` → `keystore.properties` → `./gradlew assembleRelease`).
+    - Verificar la firma `release` con `./gradlew signingReport`.
+    - El APK firmado se genera en `app/build/outputs/apk/release/app-release.apk` y se incluye junto a la llave `.jks` en la carpeta `entrega/`.
+
+> Si cambia el esquema de Room o la URL del video de ejemplo, desinstala la app del emulador o teléfono antes de volver a ejecutar.
 
 ## 6. Captura del APK firmado y del .jks
 
-> Reemplazar con las capturas reales (ver lista en `docs/capturas/LEEME.md`).
-
 | Evidencia | Archivo |
 | ----- | ----- |
-| APK firmado generado (`app-release.apk` en la carpeta de salida) | `docs/capturas/apk_firmado.png` |
-| Llave `.jks` creada | `docs/capturas/jks.png` |
-| `./gradlew signingReport` mostrando la firma release | `docs/capturas/signing_report.png` |
+| APK firmado generado (`app-release.apk` en salida y `entrega/`) | `docs/capturas/apk_firmado.png` |
+| Llave `.jks` generada (`aprendoia-release.jks`) | `docs/capturas/jks.png` |
+| Reporte de firma (`./gradlew signingReport` — variante `release`) | `docs/capturas/signing_report.png` |
 
+### APK firmado (`app-release.apk`)
 ![APK firmado](docs/capturas/apk_firmado.png)
+
+### Llave de firma (`.jks`)
 ![Llave .jks](docs/capturas/jks.png)
+
+### Validación de firma (`signingReport`)
+![Reporte de firma release](docs/capturas/signing_report.png)
 
 ---
 
@@ -256,24 +296,19 @@ app/src/main/java/com/example/aprendoiasantiago/
 | Requisito | Estado | Dónde está |
 | ----- | ----- | ----- |
 | Interfaz completa y funcional | ✅ | `ui/` · navegación en `navigation/AppNavigation.kt` |
-| Microservicios Spring Boot con BD y endpoints | ✅ código · ⏳ ejecutar y capturar | `microservicios/` |
-| App integrada con CRUD en tiempo real | ✅ código · ⏳ probar con los servicios arriba | `data/remote/MicroserviciosApi.kt`, `ServidorRepository`, Admin/GenCont |
-| API externa con Retrofit visible en la UI | ✅ | Clima (Detalle del punto) y Novedades |
-| Pruebas unitarias ≥ 80 % de la lógica | ✅ escritas · ⏳ medir % | `app/src/test`, `docs/PRUEBAS_Y_COBERTURA.md` |
-| APK firmado + `.jks` en el repositorio | 🔶 configuración lista · ⏳ generar | `docs/GUIA_APK_FIRMADO.md`, `app/build.gradle.kts` |
-| GitHub + Trello con trabajo por integrante | 👤 equipo | `docs/capturas/LEEME.md` |
+| Microservicios Spring Boot con BD y endpoints | ✅ | `microservicios/` (`usuarios-service` 8081 y `contenido-service` 8082 + MySQL en Docker) |
+| App integrada con CRUD en tiempo real | ✅ | `data/remote/MicroserviciosApi.kt`, `ServidorRepository`, Admin/GenCont |
+| API externa con Retrofit visible en la UI | ✅ | Clima (Open-Meteo en Detalle del punto) y Novedades (JSONPlaceholder) |
+| Pruebas unitarias ≥ 80 % de la lógica | ✅ | `app/src/test` (200 pruebas en verde con JUnit, Kotest y MockK) |
+| APK firmado + `.jks` en el repositorio | ✅ | `entrega/app-release.apk`, `entrega/aprendoia-release.jks` y `app/build.gradle.kts` |
+| GitHub  | ✅ | Commits en app + `microservicios/` |
 
-**Trello:** tablero con listas *Por hacer / En curso / Finalizado*, tarjetas por tarea asignadas a cada integrante y enlace aquí: `(pegar enlace)`.
+
 **GitHub:** repositorio público con acceso al docente; commits de cada integrante tanto en la app como en `microservicios/`.
-
 
 ## Modo estricto (sin microservicio de usuarios no hay login)
 
-Por defecto la app sigue funcionando sin conexión (usa Room como respaldo). Con el **modo estricto** el inicio de sesión
-y el registro dependen del microservicio de usuarios: si no responde, la app muestra
-*"No hay conexión con el servidor de usuarios. Enciende el microservicio e inténtalo de nuevo."* y no deja entrar.
+En esta versión el **modo estricto viene activado por defecto** (`MODO_ESTRICTO = true` en `app/build.gradle.kts`): el inicio de sesión y el registro dependen del microservicio `usuarios-service`. Si el servidor no responde, la app muestra *"No hay conexión con el servidor de usuarios. Enciende el microservicio e inténtalo de nuevo."* y bloquea el acceso.
 
-- Activarlo: `./gradlew assembleDebug -PmodoEstricto=true` (en Android Studio: agregar `modoEstricto=true` en `gradle.properties`).
-- Desactivarlo: quitar la línea o usar `-PmodoEstricto=false`.
-- Una clave incorrecta sigue mostrando "Usuario o contraseña incorrectos"; el aviso de servidor solo sale si el servicio no responde.
-- Con el servicio de usuarios arriba y sin red hacia el resto, el contenido (puntos y cápsulas) sigue leyéndose de la base local.
+- **Desactivarlo (modo offline con Room):** `./gradlew assembleDebug -PmodoEstricto=false` (o agregar `modoEstricto=false` en `gradle.properties`).
+- Una clave incorrecta sigue mostrando *"Usuario o contraseña incorrectos"*; el aviso de servidor solo aparece cuando el microservicio no responde.
