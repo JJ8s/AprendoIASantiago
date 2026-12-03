@@ -28,6 +28,7 @@ data class PerfilPeticion(val nombreVisible: String, val correo: String, val tel
 data class ClavePeticion(val claveActual: String, val claveNueva: String)
 data class ProgresoPeticion(val puntos: Int)
 data class ProgresoRespuesta(val usuarioId: Long, val capsulaId: Long, val nuevo: Boolean, val puntajeTotal: Int)
+data class ProgresoDetalleRemoto(val capsulaId: Long, val puntos: Int, val puntosSelfie: Int, val fechaMillis: Long)
 
 data class PuntoRemoto(
     val id: Long = 0,
@@ -47,7 +48,7 @@ data class CapsulaRemota(
     val puntos: Int
 )
 
-// ---------- Microservicio de usuarios (puerto 8081) ----------
+// ---------- Endpoints de usuarios y progreso (enrutados por el API Gateway a usuarios-service y progreso-service) ----------
 
 interface UsuariosApi {
     @POST("usuarios") suspend fun registrar(@Body datos: RegistroPeticion): UsuarioRemoto
@@ -57,15 +58,24 @@ interface UsuariosApi {
     @PUT("usuarios/{id}/clave") suspend fun cambiarClave(@Path("id") id: Long, @Body datos: ClavePeticion)
     @DELETE("usuarios/{id}") suspend fun eliminar(@Path("id") id: Long)
     @GET("ranking") suspend fun ranking(): List<UsuarioRemoto>
+    @GET("usuarios/{id}/progreso") suspend fun progreso(@Path("id") id: Long): List<Long>
+    @GET("usuarios/{id}/progreso/detalle") suspend fun progresoDetalle(@Path("id") id: Long): List<ProgresoDetalleRemoto>
+    @DELETE("usuarios/{id}/progreso") suspend fun eliminarProgresoUsuario(@Path("id") id: Long)
+    @DELETE("progreso/capsulas/{capsulaId}") suspend fun eliminarProgresoCapsula(@Path("capsulaId") capsulaId: Long)
     @POST("usuarios/{id}/progreso/{capsulaId}")
     suspend fun completarCapsula(
         @Path("id") id: Long,
         @Path("capsulaId") capsulaId: Long,
         @Body datos: ProgresoPeticion
     ): ProgresoRespuesta
+    @POST("usuarios/{id}/progreso/{capsulaId}/selfie")
+    suspend fun bonusSelfie(
+        @Path("id") id: Long,
+        @Path("capsulaId") capsulaId: Long
+    ): ProgresoRespuesta
 }
 
-// ---------- Microservicio de contenido (puerto 8082) ----------
+// ---------- Endpoints de contenido (enrutados por el API Gateway a contenido-service) ----------
 
 interface ContenidoApi {
     @GET("puntos") suspend fun puntos(): List<PuntoRemoto>
@@ -79,9 +89,9 @@ interface ContenidoApi {
     @DELETE("capsulas/{id}") suspend fun eliminarCapsula(@Path("id") id: Long)
 }
 
-/** Clientes Retrofit de los dos microservicios. Las direcciones se configuran en `app/build.gradle.kts`. */
+/** Cliente Retrofit único apuntando al API Gateway (`BuildConfig.URL_API` en `app/build.gradle.kts`). */
 object RetrofitMicroservicios {
-    // Tiempos cortos: si el servidor está apagado, la app sigue funcionando sin red casi de inmediato.
+    // Tiempos cortos: si el servidor está apagado, la app responde rápido sin quedarse pegada.
     private val http by lazy {
         OkHttpClient.Builder()
             .connectTimeout(4, TimeUnit.SECONDS)
@@ -89,14 +99,14 @@ object RetrofitMicroservicios {
             .build()
     }
 
-    private fun <T> crear(url: String, api: Class<T>): T =
+    private val retrofit by lazy {
         Retrofit.Builder()
-            .baseUrl(url)
+            .baseUrl(com.example.aprendoiasantiago.BuildConfig.URL_API)
             .client(http)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
-            .create(api)
+    }
 
-    val usuarios: UsuariosApi by lazy { crear(com.example.aprendoiasantiago.BuildConfig.URL_USUARIOS, UsuariosApi::class.java) }
-    val contenido: ContenidoApi by lazy { crear(com.example.aprendoiasantiago.BuildConfig.URL_CONTENIDO, ContenidoApi::class.java) }
+    val usuarios: UsuariosApi by lazy { retrofit.create(UsuariosApi::class.java) }
+    val contenido: ContenidoApi by lazy { retrofit.create(ContenidoApi::class.java) }
 }

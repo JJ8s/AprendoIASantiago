@@ -29,19 +29,28 @@ import java.io.File
 
 class AppContainer(context: Context, appScope: CoroutineScope) {
     private val db = AppDatabase.crear(context)
+    private val prefs = context.getSharedPreferences("aprendo_ia_sembrado", Context.MODE_PRIVATE)
 
-    private val sembradoListo = appScope.async { SembradoInicial(db).ejecutar() }
+    private val sembradoListo = appScope.async {
+        SembradoInicial(
+            db = db,
+            yaSembrado = { prefs.getBoolean("sembrado_inicial_v1", false) },
+            marcarSembrado = { prefs.edit().putBoolean("sembrado_inicial_v1", true).apply() }
+        ).ejecutar()
+    }
 
     val sesion = SesionRepository()
 
-    /** Puente con los microservicios Spring Boot (usuarios y contenido). */
+    /** Puente con los microservicios Spring Boot (usuarios, contenido y progreso). */
     val servidor = ServidorRepository(
         usuariosApi = RetrofitMicroservicios.usuarios,
         contenidoApi = RetrofitMicroservicios.contenido,
         puntoDao = db.puntoDao(),
         capsulaDao = db.capsulaDao(),
         usuarioDao = db.usuarioDao(),
-        alcance = appScope
+        alcance = appScope,
+        progresoDao = db.progresoDao(),
+        estricto = BuildConfig.MODO_ESTRICTO
     )
     val auth = AuthRepository(db.usuarioDao(), sembradoListo, servidor, BuildConfig.MODO_ESTRICTO)
     val almacenEvidencias = AlmacenEvidencias(File(context.filesDir, "evidencias"), GaleriaFotos.publicador(context))

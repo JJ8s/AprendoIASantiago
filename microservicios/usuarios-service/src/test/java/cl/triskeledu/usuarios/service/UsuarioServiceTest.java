@@ -2,7 +2,6 @@ package cl.triskeledu.usuarios.service;
 
 import cl.triskeledu.usuarios.dto.Dtos.*;
 import cl.triskeledu.usuarios.model.Usuario;
-import cl.triskeledu.usuarios.repository.ProgresoRepository;
 import cl.triskeledu.usuarios.repository.UsuarioRepository;
 import cl.triskeledu.usuarios.service.Excepciones.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,31 +10,29 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+/** Las pruebas de progreso y ranking se movieron a progreso-service (ProgresoServiceTest). */
 @ExtendWith(MockitoExtension.class)
 class UsuarioServiceTest {
 
     @Mock UsuarioRepository usuarios;
-    @Mock ProgresoRepository progresos;
     UsuarioService servicio;
 
     @BeforeEach
     void preparar() {
-        servicio = new UsuarioService(usuarios, progresos);
+        servicio = new UsuarioService(usuarios);
     }
 
-    private Usuario usuario(long id, int puntaje) {
+    private Usuario usuario(long id) {
         Usuario u = new Usuario();
         u.setId(id);
         u.setNombreUsuario("ana");
         u.setNombreVisible("Ana");
-        u.setPuntaje(puntaje);
         return u;
     }
 
@@ -79,30 +76,6 @@ class UsuarioServiceTest {
     }
 
     @Test
-    void completarCapsulaNuevaSumaPuntos() {
-        when(usuarios.findById(1L)).thenReturn(Optional.of(usuario(1, 10)));
-        when(progresos.existsByUsuarioIdAndCapsulaId(1L, 5L)).thenReturn(false);
-
-        ProgresoResponse r = servicio.completarCapsula(1L, 5L, 15);
-
-        assertTrue(r.nuevo());
-        assertEquals(25, r.puntajeTotal());
-        verify(progresos).save(any());
-    }
-
-    @Test
-    void completarLaMismaCapsulaNoSumaDeNuevo() {
-        when(usuarios.findById(1L)).thenReturn(Optional.of(usuario(1, 10)));
-        when(progresos.existsByUsuarioIdAndCapsulaId(1L, 5L)).thenReturn(true);
-
-        ProgresoResponse r = servicio.completarCapsula(1L, 5L, 15);
-
-        assertFalse(r.nuevo());
-        assertEquals(10, r.puntajeTotal());
-        verify(progresos, never()).save(any());
-    }
-
-    @Test
     void usuarioInexistenteLanzaNoEncontrado() {
         when(usuarios.findById(9L)).thenReturn(Optional.empty());
 
@@ -112,7 +85,7 @@ class UsuarioServiceTest {
 
     @Test
     void actualizarPerfilCambiaNombreCorreoYTelefono() {
-        when(usuarios.findById(1L)).thenReturn(Optional.of(usuario(1, 0)));
+        when(usuarios.findById(1L)).thenReturn(Optional.of(usuario(1)));
         when(usuarios.save(any(Usuario.class))).thenAnswer(i -> i.getArgument(0));
 
         UsuarioResponse r = servicio.actualizarPerfil(1L, new ActualizarPerfilRequest(" Ana M ", "a@b.cl", null));
@@ -123,25 +96,23 @@ class UsuarioServiceTest {
     }
 
     @Test
-    void eliminarBorraPrimeroSuProgreso() {
-        Usuario u = usuario(1, 0);
+    void eliminarBorraAlUsuario() {
+        Usuario u = usuario(1);
         when(usuarios.findById(1L)).thenReturn(Optional.of(u));
 
         servicio.eliminar(1L);
 
-        var orden = inOrder(progresos, usuarios);
-        orden.verify(progresos).deleteByUsuarioId(1L);
-        orden.verify(usuarios).delete(u);
+        verify(usuarios).delete(u);
     }
 
     @Test
-    void rankingDevuelveLoQueEntregaElRepositorioEnOrden() {
-        when(usuarios.findAllByOrderByPuntajeDescNombreVisibleAsc()).thenReturn(List.of(usuario(2, 30), usuario(1, 10)));
+    void laRespuestaNoIncluyePuntaje() {
+        when(usuarios.findById(1L)).thenReturn(Optional.of(usuario(1)));
 
-        List<UsuarioResponse> r = servicio.ranking();
+        UsuarioResponse r = servicio.obtener(1L);
 
-        assertEquals(30, r.get(0).puntaje());
-        assertEquals(2, r.size());
+        assertEquals("ana", r.nombreUsuario());
+        assertTrue(java.util.Arrays.stream(UsuarioResponse.class.getRecordComponents()).noneMatch(c -> c.getName().equals("puntaje")));
     }
 
     @Test

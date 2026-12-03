@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.aprendoiasantiago.ui.theme.IosVerde
 
@@ -57,10 +58,13 @@ fun PantallaIos(
     contenido: @Composable ColumnScope.() -> Unit
 ) {
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Box(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Row(
                 modifier = Modifier
-                    .align(Alignment.CenterStart)
+                    .weight(1f)
                     .clickable(onClick = onVolver)
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 8.dp),
@@ -75,15 +79,20 @@ fun PantallaIos(
                 Text(
                     text = textoVolver,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Text(
                 text = titulo,
                 style = MaterialTheme.typography.titleSmall,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1.4f).padding(horizontal = 4.dp)
             )
+            Spacer(modifier = Modifier.weight(1f))
         }
         Column(
             modifier = Modifier

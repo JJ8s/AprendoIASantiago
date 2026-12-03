@@ -1,9 +1,7 @@
 package cl.triskeledu.usuarios.service;
 
 import cl.triskeledu.usuarios.dto.Dtos.*;
-import cl.triskeledu.usuarios.model.Progreso;
 import cl.triskeledu.usuarios.model.Usuario;
-import cl.triskeledu.usuarios.repository.ProgresoRepository;
 import cl.triskeledu.usuarios.repository.UsuarioRepository;
 import cl.triskeledu.usuarios.service.Excepciones.*;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -12,16 +10,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
+/** Cuentas de usuario: registro, login y perfil. El progreso, los puntajes y el ranking viven en progreso-service. */
 @Service
 public class UsuarioService {
 
     private final UsuarioRepository usuarios;
-    private final ProgresoRepository progresos;
     private final BCryptPasswordEncoder codificador = new BCryptPasswordEncoder();
 
-    public UsuarioService(UsuarioRepository usuarios, ProgresoRepository progresos) {
+    public UsuarioService(UsuarioRepository usuarios) {
         this.usuarios = usuarios;
-        this.progresos = progresos;
     }
 
     @Transactional
@@ -72,37 +69,10 @@ public class UsuarioService {
         usuarios.save(u);
     }
 
+    /** Su progreso queda en progreso-service, pero el ranking lo descarta porque ya no aparece en este servicio. */
     @Transactional
     public void eliminar(Long id) {
-        Usuario u = buscar(id);
-        progresos.deleteByUsuarioId(id);
-        usuarios.delete(u);
-    }
-
-    /** Ranking: mayor puntaje primero. */
-    public List<UsuarioResponse> ranking() {
-        return usuarios.findAllByOrderByPuntajeDescNombreVisibleAsc().stream().map(UsuarioResponse::de).toList();
-    }
-
-    /**
-     * Registra que el usuario completó una cápsula y le suma los puntos.
-     * Es idempotente: repetir la misma cápsula no suma de nuevo (anti-duplicados, igual que en la app).
-     */
-    @Transactional
-    public ProgresoResponse completarCapsula(Long usuarioId, Long capsulaId, int puntos) {
-        Usuario u = buscar(usuarioId);
-        if (progresos.existsByUsuarioIdAndCapsulaId(usuarioId, capsulaId)) {
-            return new ProgresoResponse(usuarioId, capsulaId, false, u.getPuntaje());
-        }
-        progresos.save(new Progreso(usuarioId, capsulaId, System.currentTimeMillis()));
-        u.setPuntaje(u.getPuntaje() + puntos);
-        usuarios.save(u);
-        return new ProgresoResponse(usuarioId, capsulaId, true, u.getPuntaje());
-    }
-
-    public List<Long> capsulasCompletadas(Long usuarioId) {
-        buscar(usuarioId);
-        return progresos.findByUsuarioId(usuarioId).stream().map(Progreso::getCapsulaId).toList();
+        usuarios.delete(buscar(id));
     }
 
     private Usuario buscar(Long id) {

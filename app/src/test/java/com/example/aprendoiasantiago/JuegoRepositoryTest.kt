@@ -191,6 +191,8 @@ private class DaoCapsulaFalso : CapsulaDao {
 
     override fun observarTodas(): Flow<List<CapsulaEntity>> = flowOf(capsulas)
     override fun observarCantidad(): Flow<Int> = flowOf(capsulas.size)
+    override suspend fun listarIds(): List<Long> = capsulas.map { it.id }
+    override suspend fun listarIdsPorPunto(puntoId: Long): List<Long> = capsulas.filter { it.puntoId == puntoId }.map { it.id }
     override suspend fun buscarPorId(id: Long): CapsulaEntity? = capsulas.firstOrNull { it.id == id }
     override suspend fun buscarPorCodigo(codigo: String): CapsulaEntity? =
         capsulas.firstOrNull { it.codigoQr.equals(codigo, ignoreCase = true) }
@@ -198,16 +200,20 @@ private class DaoCapsulaFalso : CapsulaDao {
     override suspend fun guardarTodas(capsulas: List<CapsulaEntity>) = Unit
     override suspend fun guardarCapsula(capsula: CapsulaEntity) = Unit
     override suspend fun eliminarCapsula(id: Long) = Unit
+    override suspend fun eliminarFueraDe(ids: List<Long>) = Unit
+    override suspend fun eliminarTodas() = Unit
 }
 
 private class DaoPuntoFalso : PuntoDao {
     private val puntos = DatosEjemplo.puntos
 
     override fun observarTodos(): Flow<List<PuntoTuristicoEntity>> = flowOf(puntos)
+    override suspend fun contar(): Int = puntos.size
     override suspend fun buscarPorId(id: Long): PuntoTuristicoEntity? = puntos.firstOrNull { it.id == id }
     override suspend fun guardarTodos(puntos: List<PuntoTuristicoEntity>) = Unit
     override suspend fun guardarPunto(punto: PuntoTuristicoEntity) = Unit
     override suspend fun eliminarPunto(id: Long) = Unit
+    override suspend fun eliminarFueraDe(ids: List<Long>) = Unit
 }
 
 private class DaoUsuarioFalso : UsuarioDao {
@@ -216,6 +222,7 @@ private class DaoUsuarioFalso : UsuarioDao {
     override fun observarRanking(): Flow<List<UsuarioEntity>> = flowOf(emptyList())
     override suspend fun contar(): Int = 0
     override fun observarPerfilesActivos(): Flow<List<UsuarioEntity>> = flowOf(emptyList())
+    override suspend fun listarPerfilesActivos(): List<UsuarioEntity> = emptyList()
     override suspend fun insertarTodos(usuarios: List<UsuarioEntity>) = Unit
     override suspend fun insertarJugador(usuario: UsuarioEntity): Long = -1L
     override suspend fun eliminarPorId(id: Long) = Unit
@@ -234,6 +241,7 @@ private class DaoUsuarioFalso : UsuarioDao {
 
 private class DaoRutaFalso : RutaDao {
     override fun observarRutas(): Flow<List<RutaEntity>> = flowOf(DatosEjemplo.rutas)
+    override suspend fun contar(): Int = DatosEjemplo.rutas.size
     override fun observarParadas(): Flow<List<RutaPuntoEntity>> = flowOf(DatosEjemplo.paradas)
     override suspend fun guardarRutas(rutas: List<RutaEntity>) = Unit
     override suspend fun guardarParadas(paradas: List<RutaPuntoEntity>) = Unit
@@ -256,6 +264,9 @@ private class DaoProgresoFalso : ProgresoDao() {
 
     override fun observarIdsCompletadas(usuarioId: Long): Flow<List<Long>> =
         flowOf(completadas.filter { it.first == usuarioId }.map { it.second })
+
+    override suspend fun listarPorUsuario(usuarioId: Long): List<ProgresoEntity> =
+        completadas.filter { it.first == usuarioId }.mapNotNull { buscar(it.first, it.second) }
 
     // Igual que Room con OnConflictStrategy.IGNORE: devuelve -1 si la fila ya existía.
     override suspend fun registrarSiNuevo(progreso: ProgresoEntity): Long {

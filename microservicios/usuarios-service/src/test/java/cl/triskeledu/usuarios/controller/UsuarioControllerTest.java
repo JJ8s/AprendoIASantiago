@@ -23,7 +23,7 @@ class UsuarioControllerTest {
     @Autowired MockMvc mvc;
     @MockBean UsuarioService servicio;
 
-    private final UsuarioResponse ana = new UsuarioResponse(1L, "ana", "Ana", 10, "", "");
+    private final UsuarioResponse ana = new UsuarioResponse(1L, "ana", "Ana", "", "");
 
     @Test
     void registrarDevuelve201() throws Exception {
@@ -69,12 +69,14 @@ class UsuarioControllerTest {
     }
 
     @Test
-    void rankingDevuelveLista() throws Exception {
-        when(servicio.ranking()).thenReturn(List.of(ana));
+    void listarDevuelveUsuariosSinClaveNiPuntaje() throws Exception {
+        when(servicio.listar()).thenReturn(List.of(ana));
 
-        mvc.perform(get("/api/ranking"))
+        mvc.perform(get("/api/usuarios"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].puntaje").value(10));
+                .andExpect(jsonPath("$[0].nombreUsuario").value("ana"))
+                .andExpect(jsonPath("$[0].claveHash").doesNotExist())
+                .andExpect(jsonPath("$[0].puntaje").doesNotExist());
     }
 
     @Test

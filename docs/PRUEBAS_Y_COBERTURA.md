@@ -7,7 +7,7 @@ Las pruebas antiguas de JUnit 4 siguen corriendo con `junit-vintage-engine`.
 ## Cómo ejecutarlas
 - Terminal: `./gradlew test` (informe HTML en `app/build/reports/tests/testDebugUnitTest/index.html`).
 - Android Studio: clic derecho en `app/src/test` → **Run Tests in …**.
-- Microservicios: `mvn test` dentro de `microservicios/usuarios-service` y `microservicios/contenido-service`.
+- Microservicios: `mvn test` dentro de `microservicios/usuarios-service`, `microservicios/contenido-service`, `microservicios/progreso-service` y `microservicios/api-gateway`.
 - Pruebas de interfaz (emulador): `./gradlew connectedDebugAndroidTest`.
 
 ## Cómo medir el 80 % de cobertura (para la evidencia)

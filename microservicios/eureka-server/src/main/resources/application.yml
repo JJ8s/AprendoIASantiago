@@ -1,0 +1,21 @@
+server:
+  port: 8761
+
+spring:
+  application:
+    name: eureka-server
+
+eureka:
+  instance:
+    hostname: localhost
+  client:
+    # Es el registro, no un cliente: no se anota a sí mismo ni copia el registro de otro servidor.
+    register-with-eureka: false
+    fetch-registry: false
+    service-url:
+      defaultZone: http://${eureka.instance.hostname}:${server.port}/eureka/
+  server:
+    # Entorno de desarrollo/demo: un servicio apagado se quita del registro en ~30-40 s (medido)
+    # (con la autoprotección activa podría quedar listado indefinidamente). Mientras tanto el gateway responde 503.
+    enable-self-preservation: false
+    eviction-interval-timer-in-ms: 5000

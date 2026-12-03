@@ -13,6 +13,7 @@ import com.example.aprendoiasantiago.data.remote.PuntoRemoto
 import com.example.aprendoiasantiago.data.remote.Respuesta
 import com.example.aprendoiasantiago.data.remote.TipoFallo
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -121,6 +122,19 @@ class JuegoRepositoryServidorTest : StringSpec({
             e.repo.procesarCodigo(7L, "AIJS-001")
 
             verify(exactly = 0) { e.servidor.notificarProgreso(any(), any(), any()) }
+        }
+    }
+
+    "la primera selfie válida avisa el bono al servidor; la segunda no" {
+        runTest {
+            val e = Entorno()
+            coEvery { e.usuarioDao.buscarPorId(7L) } returns UsuarioEntity(id = 7, nombreUsuario = "ana", claveHash = "h", nombreVisible = "Ana")
+            coEvery { e.progresoDao.registrarSelfieConBonus(7L, 1L, "foto", JuegoRepository.BONUS_SELFIE) } returnsMany listOf(true, false)
+
+            e.repo.guardarSelfie(7L, 1L, "foto") shouldBe JuegoRepository.BONUS_SELFIE
+            e.repo.guardarSelfie(7L, 1L, "foto") shouldBe 0
+
+            verify(exactly = 1) { e.servidor.notificarSelfie("ana", 1L) }
         }
     }
 })

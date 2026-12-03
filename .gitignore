@@ -19,3 +19,6 @@ keystore.properties
 *.jks
 *.keystore
 !entrega/*.jks
+
+# Datos de sesión del compilador de Kotlin 2.x (se regeneran solos)
+.kotlin/

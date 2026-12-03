@@ -57,20 +57,5 @@ public class UsuarioController {
         servicio.eliminar(id);
     }
 
-    // --- Progreso y ranking ---
-    @GetMapping("/ranking")
-    public List<UsuarioResponse> ranking() {
-        return servicio.ranking();
-    }
-
-    @PostMapping("/usuarios/{id}/progreso/{capsulaId}")
-    public ProgresoResponse completarCapsula(@PathVariable Long id, @PathVariable Long capsulaId,
-                                             @Valid @RequestBody ProgresoRequest datos) {
-        return servicio.completarCapsula(id, capsulaId, datos.puntos());
-    }
-
-    @GetMapping("/usuarios/{id}/progreso")
-    public List<Long> capsulasCompletadas(@PathVariable Long id) {
-        return servicio.capsulasCompletadas(id);
-    }
+    // El progreso y el ranking (/usuarios/{id}/progreso/**, /ranking) se movieron a progreso-service.
 }

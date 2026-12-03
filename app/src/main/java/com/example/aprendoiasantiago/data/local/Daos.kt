@@ -26,12 +26,15 @@ interface UsuarioDao {
     @Query("SELECT * FROM usuarios WHERE id = :id")
     fun observarPorId(id: Long): Flow<UsuarioEntity?>
 
-    @Query("SELECT * FROM usuarios ORDER BY puntaje DESC, nombreVisible ASC")
+    @Query("SELECT * FROM usuarios WHERE LOWER(nombreUsuario) NOT IN ('admin', 'gencont') ORDER BY puntaje DESC, nombreVisible ASC")
     fun observarRanking(): Flow<List<UsuarioEntity>>
 
     /** Lista todos los perfiles con contraseña activa (Jugadores, Admin y Creador) para Pantalla 3. */
     @Query("SELECT * FROM usuarios WHERE claveHash != '' ORDER BY id ASC")
     fun observarPerfilesActivos(): Flow<List<UsuarioEntity>>
+
+    @Query("SELECT * FROM usuarios WHERE claveHash != '' ORDER BY id ASC")
+    suspend fun listarPerfilesActivos(): List<UsuarioEntity>
 
     @Query("SELECT COUNT(*) FROM usuarios")
     suspend fun contar(): Int
@@ -100,6 +103,9 @@ interface PuntoDao {
     @Query("SELECT * FROM puntos_turisticos ORDER BY nombre ASC")
     fun observarTodos(): Flow<List<PuntoTuristicoEntity>>
 
+    @Query("SELECT COUNT(*) FROM puntos_turisticos")
+    suspend fun contar(): Int
+
     @Query("SELECT * FROM puntos_turisticos WHERE id = :id")
     suspend fun buscarPorId(id: Long): PuntoTuristicoEntity?
 
@@ -112,6 +118,9 @@ interface PuntoDao {
 
     @Query("DELETE FROM puntos_turisticos WHERE id = :id")
     suspend fun eliminarPunto(id: Long)
+
+    @Query("DELETE FROM puntos_turisticos WHERE id NOT IN (:ids)")
+    suspend fun eliminarFueraDe(ids: List<Long>)
 }
 
 @Dao
@@ -121,6 +130,12 @@ interface CapsulaDao {
 
     @Query("SELECT COUNT(*) FROM capsulas")
     fun observarCantidad(): Flow<Int>
+
+    @Query("SELECT id FROM capsulas")
+    suspend fun listarIds(): List<Long>
+
+    @Query("SELECT id FROM capsulas WHERE puntoId = :puntoId")
+    suspend fun listarIdsPorPunto(puntoId: Long): List<Long>
 
     @Query("SELECT * FROM capsulas WHERE id = :id")
     suspend fun buscarPorId(id: Long): CapsulaEntity?
@@ -138,12 +153,21 @@ interface CapsulaDao {
 
     @Query("DELETE FROM capsulas WHERE id = :id")
     suspend fun eliminarCapsula(id: Long)
+
+    @Query("DELETE FROM capsulas WHERE id NOT IN (:ids)")
+    suspend fun eliminarFueraDe(ids: List<Long>)
+
+    @Query("DELETE FROM capsulas")
+    suspend fun eliminarTodas()
 }
 
 @Dao
 interface RutaDao {
     @Query("SELECT * FROM rutas ORDER BY id ASC")
     fun observarRutas(): Flow<List<RutaEntity>>
+
+    @Query("SELECT COUNT(*) FROM rutas")
+    suspend fun contar(): Int
 
     @Query("SELECT * FROM ruta_puntos ORDER BY rutaId ASC, orden ASC")
     fun observarParadas(): Flow<List<RutaPuntoEntity>>
@@ -163,6 +187,9 @@ abstract class ProgresoDao {
     /** Ids de las cápsulas que el usuario ya completó (se actualiza solo al completar una nueva). */
     @Query("SELECT capsulaId FROM progreso WHERE usuarioId = :usuarioId AND completada = 1")
     abstract fun observarIdsCompletadas(usuarioId: Long): Flow<List<Long>>
+
+    @Query("SELECT * FROM progreso WHERE usuarioId = :usuarioId AND completada = 1")
+    abstract suspend fun listarPorUsuario(usuarioId: Long): List<ProgresoEntity>
 
     /** Devuelve -1 si el usuario ya había completado esa cápsula (no inserta nada). */
     @Insert(onConflict = OnConflictStrategy.IGNORE)

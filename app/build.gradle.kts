@@ -25,12 +25,11 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // Direcciones de los microservicios Spring Boot. 10.0.2.2 es el computador visto desde el emulador.
-        // En un teléfono real: ./gradlew assembleDebug -PurlUsuarios=http://192.168.1.50:8081/api/ -PurlContenido=http://192.168.1.50:8082/api/
-        val urlUsuarios = (project.findProperty("urlUsuarios") as String?) ?: "http://10.0.2.2:8081/api/"
-        val urlContenido = (project.findProperty("urlContenido") as String?) ?: "http://10.0.2.2:8082/api/"
-        buildConfigField("String", "URL_USUARIOS", "\"$urlUsuarios\"")
-        buildConfigField("String", "URL_CONTENIDO", "\"$urlContenido\"")
+        // Toda la app entra por el API Gateway (puerto 8080), que reparte a los microservicios registrados en Eureka.
+        // 10.0.2.2 es el computador visto desde el emulador.
+        // Teléfono por Wi-Fi: ./gradlew assembleDebug -PurlApi=http://192.168.1.50:8080/api/
+        val urlApi = (project.findProperty("urlApi") as String?) ?: "http://10.0.2.2:8080/api/"
+        buildConfigField("String", "URL_API", "\"$urlApi\"")
 
         // Modo estricto: sin el microservicio de usuarios la app NO permite iniciar sesión ni registrarse.
         // ./gradlew assembleDebug -PmodoEstricto=true   (en esta versión el valor por defecto es true; con -PmodoEstricto=false la app vuelve a funcionar sin conexión)
