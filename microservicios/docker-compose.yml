@@ -1,12 +1,14 @@
 # DOS FORMAS DE USARLO (desde la carpeta microservicios/):
 #
-# 1) Solo MySQL (los servicios se corren con Maven y --spring.profiles.active=mysql):
+# 1) Solo MySQL (Eureka, los servicios y el gateway se corren con Maven; usuarios, contenido y progreso con perfil mysql):
 #      docker compose up -d
 #
-# 2) Todo en Docker (MySQL + usuarios-service en 8081 + contenido-service en 8082):
+# 2) Todo en Docker (MySQL + Eureka 8761 + usuarios + contenido + progreso + API Gateway 8080):
 #      docker compose --profile completo up -d --build
 #
-# La app Android no cambia: el emulador usa 10.0.2.2:8081 y 10.0.2.2:8082.
+# La app Android habla SOLO con el gateway (emulador: http://10.0.2.2:8080/api/).
+# usuarios, contenido y progreso no publican puertos en el PC: se llega a ellos únicamente a través del gateway.
+# Panel de Eureka con los servicios registrados: http://localhost:8761
 services:
   mysql:
     image: mysql:8.4
@@ -18,37 +20,75 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-proot", "--silent"]
       interval: 5s
       timeout: 5s
       retries: 30
+
+  eureka:
+    profiles: ["completo"]
+    build: ./eureka-server
+    container_name: aprendoia-eureka
+    ports:
+      - "8761:8761"
+    restart: on-failure
 
   usuarios:
     profiles: ["completo"]
     build: ./usuarios-service
     container_name: aprendoia-usuarios
-    ports:
-      - "8081:8081"
     environment:
       SPRING_PROFILES_ACTIVE: mysql
       DB_HOST: mysql
+      EUREKA_URL: http://eureka:8761/eureka
     depends_on:
       mysql:
         condition: service_healthy
+      eureka:
+        condition: service_started   # si Eureka aún no responde, el servicio reintenta el registro solo
     restart: on-failure
 
   contenido:
     profiles: ["completo"]
     build: ./contenido-service
     container_name: aprendoia-contenido
-    ports:
-      - "8082:8082"
     environment:
       SPRING_PROFILES_ACTIVE: mysql
       DB_HOST: mysql
+      EUREKA_URL: http://eureka:8761/eureka
     depends_on:
       mysql:
         condition: service_healthy
+      eureka:
+        condition: service_started
+    restart: on-failure
+
+  progreso:
+    profiles: ["completo"]
+    build: ./progreso-service
+    container_name: aprendoia-progreso
+    environment:
+      SPRING_PROFILES_ACTIVE: mysql
+      DB_HOST: mysql
+      EUREKA_URL: http://eureka:8761/eureka
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka:
+        condition: service_started   # usuarios y contenido los busca en Eureka cuando los necesita
+    restart: on-failure
+
+  gateway:
+    profiles: ["completo"]
+    build: ./api-gateway
+    container_name: aprendoia-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      EUREKA_URL: http://eureka:8761/eureka
+    depends_on:
+      eureka:
+        condition: service_started
     restart: on-failure
 
 volumes:

@@ -156,4 +156,23 @@ class AuthRepositoryServidorTest : StringSpec({
             coVerify(exactly = 1) { e.servidor.notificarEliminacion("ana") }
         }
     }
+
+    "registrar con red actualiza la fila local aunque ranking la haya insertado antes sin clave" {
+        runTest {
+            val e = Entorno()
+            val filaSinClave = UsuarioEntity(id = 9, nombreUsuario = "jano", claveHash = "", nombreVisible = "alejandro", puntaje = 0)
+            val filaLista = filaSinClave.copy(claveHash = hash, nombreVisible = "Alejandro", avatarIndice = 2)
+            coEvery { e.servidor.registrar("Alejandro", "jano", "clave1") } returns Respuesta.Ok(
+                UsuarioRemoto(id = 4, nombreUsuario = "jano", nombreVisible = "Alejandro", puntaje = 0)
+            )
+            coEvery { e.dao.buscarPorAlias("jano") } returnsMany listOf(filaSinClave, filaLista)
+
+            val creado = e.repo.registrarJugador("Alejandro", "jano", "clave1", avatarIndice = 2)
+
+            creado shouldBe filaLista
+            coVerify(exactly = 1) { e.dao.actualizarClave(9L, hash) }
+            coVerify(exactly = 1) { e.dao.actualizarAvatarIndice(9L, 2) }
+            coVerify(exactly = 1) { e.servidor.sincronizarSesionUsuario(9L, 4L, "jano") }
+        }
+    }
 })

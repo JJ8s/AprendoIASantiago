@@ -32,7 +32,7 @@ class AuthRepository(
     suspend fun iniciarSesion(nombreUsuario: String, clave: String): UsuarioEntity? {
         sembradoListo.await()
         val alias = nombreUsuario.trim()
-        // 1) Con red: el microservicio valida las credenciales y la app deja el perfil al día en Room.
+        // 1) Con red: el microservicio valida las credenciales y la app sincroniza perfil + progreso en Room.
         val remoto = servidor?.iniciarSesion(alias, clave)
         if (remoto is Respuesta.Ok) return espejarLocal(remoto.valor, clave)
         if (estricto && remoto is Respuesta.Fallo) {
@@ -44,58 +44,103 @@ class AuthRepository(
         return usuarioDao.buscarPorCredenciales(nombreUsuario = alias, claveHash = Hash.sha256(clave))
     }
 
-    /** Crea o actualiza en Room al usuario que el servidor acaba de aceptar, para que el resto de la app lo use. */
-    private suspend fun espejarLocal(remoto: UsuarioRemoto, clave: String): UsuarioEntity? {
+    /**
+     * Crea o actualiza en Room al usuario que el servidor acaba de aceptar (login o registro),
+     * evitando condiciones de carrera con sincronizaciones en segundo plano, y sincroniza su progreso.
+     */
+    private suspend fun espejarLocal(
+        remoto: UsuarioRemoto,
+        clave: String,
+        avatarIndice: Int? = null
+    ): UsuarioEntity? {
         val hash = Hash.sha256(clave)
-        val local = usuarioDao.buscarPorAlias(remoto.nombreUsuario)
+        var local = usuarioDao.buscarPorAlias(remoto.nombreUsuario)
         if (local == null) {
-            usuarioDao.insertarJugador(
+            val insertado = usuarioDao.insertarJugador(
                 UsuarioEntity(
                     nombreUsuario = remoto.nombreUsuario,
                     claveHash = hash,
                     nombreVisible = remoto.nombreVisible,
                     puntaje = remoto.puntaje,
                     correo = remoto.correo.orEmpty(),
-                    telefono = remoto.telefono.orEmpty()
+                    telefono = remoto.telefono.orEmpty(),
+                    avatarIndice = avatarIndice ?: 0
                 )
             )
+            local = usuarioDao.buscarPorAlias(remoto.nombreUsuario)
+            // Si otra corrutina insertó el alias justo antes (ej. sincronizarRanking), actualizamos esa fila.
+            if (insertado == -1L && local != null) {
+                actualizarFilaExistente(local, remoto, hash, avatarIndice)
+            }
         } else {
-            if (local.claveHash != hash) usuarioDao.actualizarClave(local.id, hash)
-            if (remoto.puntaje > local.puntaje) usuarioDao.actualizarPuntaje(local.id, remoto.puntaje)
+            actualizarFilaExistente(local, remoto, hash, avatarIndice)
         }
-        servidor?.sincronizarEnSegundoPlano()
-        return usuarioDao.buscarPorAlias(remoto.nombreUsuario)
+
+        val definitivo = local ?: usuarioDao.buscarPorAlias(remoto.nombreUsuario)
+        if (definitivo != null && definitivo.id > 0L) {
+            servidor?.sincronizarSesionUsuario(definitivo.id, remoto.id, remoto.nombreUsuario)
+        } else {
+            servidor?.sincronizarEnSegundoPlano()
+        }
+        return usuarioDao.buscarPorAlias(remoto.nombreUsuario) ?: definitivo
+    }
+
+    private suspend fun actualizarFilaExistente(
+        local: UsuarioEntity,
+        remoto: UsuarioRemoto,
+        hash: String,
+        avatarIndice: Int?
+    ) {
+        if (local.claveHash != hash) {
+            usuarioDao.actualizarClave(local.id, hash)
+        }
+        val correoRem = remoto.correo.orEmpty()
+        val telRem = remoto.telefono.orEmpty()
+        if (local.nombreVisible != remoto.nombreVisible || local.correo != correoRem || local.telefono != telRem) {
+            usuarioDao.actualizarDatos(local.id, remoto.nombreVisible, correoRem, telRem)
+        }
+        if (avatarIndice != null && avatarIndice != local.avatarIndice) {
+            usuarioDao.actualizarAvatarIndice(local.id, avatarIndice)
+        }
+        if (remoto.puntaje > local.puntaje) {
+            usuarioDao.actualizarPuntaje(local.id, remoto.puntaje)
+        }
     }
 
     /**
-     * Registra un nuevo jugador local en SQLite (Pantalla 2).
+     * Registra un nuevo jugador en el servidor y en SQLite (Pantalla 2).
      * Devuelve el usuario creado, o `null` si el alias ya estaba ocupado.
      */
     suspend fun registrarJugador(
         nombreVisible: String,
         alias: String,
-        clave: String
+        clave: String,
+        avatarIndice: Int = 0
     ): UsuarioEntity? {
         sembradoListo.await()
         val aliasLimpio = alias.trim()
         val nombreLimpio = nombreVisible.trim()
 
-        // Con red, el alias debe ser único en el servidor. Si no hay red, se registra solo en el teléfono.
+        // Con red, el alias debe ser único en el servidor y se espeja en Room sin fallar si ranking ya lo trajo.
         val remoto = servidor?.registrar(nombreLimpio, aliasLimpio, clave)
+        if (remoto is Respuesta.Ok) {
+            return espejarLocal(remoto.valor, clave, avatarIndice)
+        }
         if (remoto is Respuesta.Fallo && remoto.tipo == TipoFallo.CONFLICTO) return null
         if (estricto && remoto is Respuesta.Fallo) {
             throw ServidorNoDisponibleException("El servidor de usuarios no responde (${remoto.tipo})")
         }
 
+        // Modo offline (cuando estricto = false y no hay servidor disponible)
         val nuevoId = usuarioDao.insertarJugador(
             UsuarioEntity(
                 nombreUsuario = aliasLimpio,
                 claveHash = Hash.sha256(clave),
                 nombreVisible = nombreLimpio,
-                puntaje = 0
+                puntaje = 0,
+                avatarIndice = avatarIndice
             )
         )
-        // En Room, si OnConflictStrategy.IGNORE detecta un alias repetido, devuelve -1L
         if (nuevoId == -1L) return null
 
         return usuarioDao.buscarPorCredenciales(
@@ -110,7 +155,4 @@ class AuthRepository(
         usuarioDao.eliminarPorId(id)
         if (alias != null) servidor?.notificarEliminacion(alias)
     }
-
-
-
 }

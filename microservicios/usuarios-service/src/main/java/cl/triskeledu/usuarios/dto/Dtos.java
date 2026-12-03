@@ -23,17 +23,12 @@ public final class Dtos {
             @NotBlank String claveActual,
             @NotBlank @Size(min = 3, max = 60) String claveNueva) {}
 
-    public record ProgresoRequest(@Positive int puntos) {}
-
-    public record UsuarioResponse(Long id, String nombreUsuario, String nombreVisible, int puntaje,
-                                  String correo, String telefono) {
+    /** Sin puntaje: lo calcula progreso-service (GET /api/ranking). */
+    public record UsuarioResponse(Long id, String nombreUsuario, String nombreVisible, String correo, String telefono) {
         public static UsuarioResponse de(Usuario u) {
-            return new UsuarioResponse(u.getId(), u.getNombreUsuario(), u.getNombreVisible(), u.getPuntaje(),
-                    u.getCorreo(), u.getTelefono());
+            return new UsuarioResponse(u.getId(), u.getNombreUsuario(), u.getNombreVisible(), u.getCorreo(), u.getTelefono());
         }
     }
-
-    public record ProgresoResponse(Long usuarioId, Long capsulaId, boolean nuevo, int puntajeTotal) {}
 
     public record ErrorResponse(int estado, String mensaje) {}
 }

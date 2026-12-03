@@ -49,8 +49,13 @@ class JuegoRepository(
         progresoDao.buscar(usuarioId, capsulaId)
 
     /** Guarda la selfie y suma [BONUS_SELFIE] puntos la primera vez. Devuelve los puntos sumados (0 si ya tenía selfie). */
-    suspend fun guardarSelfie(usuarioId: Long, capsulaId: Long, uri: String): Int =
-        if (progresoDao.registrarSelfieConBonus(usuarioId, capsulaId, uri, BONUS_SELFIE)) BONUS_SELFIE else 0
+    suspend fun guardarSelfie(usuarioId: Long, capsulaId: Long, uri: String): Int {
+        val esNueva = progresoDao.registrarSelfieConBonus(usuarioId, capsulaId, uri, BONUS_SELFIE)
+        if (esNueva && servidor != null) {
+            usuarioDao.buscarPorId(usuarioId)?.let { servidor.notificarSelfie(it.nombreUsuario, capsulaId) }
+        }
+        return if (esNueva) BONUS_SELFIE else 0
+    }
 
     suspend fun guardarFotoEntorno(usuarioId: Long, capsulaId: Long, uri: String) =
         progresoDao.guardarFotoEntorno(usuarioId, capsulaId, uri)
@@ -107,8 +112,12 @@ class JuegoRepository(
     suspend fun eliminarPunto(id: Long) {
         val s = servidor
         if (s == null) { puntoDao.eliminarPunto(id); return }
+        val capsulasAsociadas = capsulaDao.listarIdsPorPunto(id)
         when (val r = s.eliminarPunto(id)) {
-            is Respuesta.Ok -> puntoDao.eliminarPunto(id)
+            is Respuesta.Ok -> {
+                puntoDao.eliminarPunto(id)
+                if (capsulasAsociadas.isNotEmpty()) s.limpiarProgresoCapsulas(capsulasAsociadas)
+            }
             is Respuesta.Fallo -> {
                 if (r.tipo == TipoFallo.SIN_CONEXION || r.tipo == TipoFallo.NO_ENCONTRADO) puntoDao.eliminarPunto(id)
                 s.avisar(s.mensajeDe(r, localmente = true))
@@ -132,7 +141,10 @@ class JuegoRepository(
         val s = servidor
         if (s == null) { capsulaDao.eliminarCapsula(id); return }
         when (val r = s.eliminarCapsula(id)) {
-            is Respuesta.Ok -> capsulaDao.eliminarCapsula(id)
+            is Respuesta.Ok -> {
+                capsulaDao.eliminarCapsula(id)
+                s.limpiarProgresoCapsulas(listOf(id))
+            }
             is Respuesta.Fallo -> {
                 if (r.tipo == TipoFallo.SIN_CONEXION || r.tipo == TipoFallo.NO_ENCONTRADO) capsulaDao.eliminarCapsula(id)
                 s.avisar(s.mensajeDe(r, localmente = true))

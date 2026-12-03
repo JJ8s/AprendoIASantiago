@@ -12,7 +12,7 @@ Guarda aquí las imágenes con estos nombres; el README las enlaza.
 | `microservicios.png` | Los dos servicios corriendo y un `GET /api/ranking` o `/api/puntos` en el navegador o Postman |
 | `app_crud.png` | Panel Admin creando/editando un punto y el cambio visible en el servicio |
 | `trello.png` | Tablero con Por hacer / En curso / Finalizado y tarjetas asignadas |
-| `tests_microservicios.png` | `mvn test` en verde en ambos servicios |
+| `tests_microservicios.png` | `mvn test` en verde en usuarios, contenido, progreso y api-gateway |
 | `app_mapa.png`, `app_escaner.png`, `app_perfil.png` | Pantallas principales de la app |
 | `github.png` | Pestaña *Contributors* o historial de commits con ambos integrantes |
 

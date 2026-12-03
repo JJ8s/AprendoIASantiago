@@ -20,9 +20,6 @@ public class Usuario {
     @Column(name = "nombre_visible", nullable = false, length = 40)
     private String nombreVisible;
 
-    @Column(nullable = false)
-    private int puntaje = 0;
-
     @Column(length = 120)
     private String correo = "";
 
@@ -37,8 +34,6 @@ public class Usuario {
     public void setClaveHash(String claveHash) { this.claveHash = claveHash; }
     public String getNombreVisible() { return nombreVisible; }
     public void setNombreVisible(String nombreVisible) { this.nombreVisible = nombreVisible; }
-    public int getPuntaje() { return puntaje; }
-    public void setPuntaje(int puntaje) { this.puntaje = puntaje; }
     public String getCorreo() { return correo; }
     public void setCorreo(String correo) { this.correo = correo; }
     public String getTelefono() { return telefono; }

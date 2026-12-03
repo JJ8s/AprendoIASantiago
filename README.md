@@ -7,8 +7,9 @@ Inteligencia Artificial en entornos urbanos. El jugador recorre puntos turístic
 mira **cápsulas en video** sobre IA, suma puntos, sube en el **ranking** y registra **evidencia fotográfica** validada
 con ML Kit. Caso de estudio *Triskeledu SpA* · asignatura DSY1105 · Duoc UC. Todos los datos son sintéticos.
 
-**Arquitectura:** MVVM. La app guarda todo en **Room/SQLite** (funciona sin internet) y se conecta con
-**dos microservicios Spring Boot** (usuarios y contenido) y con **APIs externas** (clima y novedades) mediante **Retrofit**.
+**Arquitectura:** MVVM. La app guarda todo en **Room/SQLite** (funciona sin internet) y se conecta mediante **Retrofit**
+a un **API Gateway** (Spring Cloud Gateway) que enruta a **dos microservicios Spring Boot** (usuarios y contenido)
+registrados en **Eureka**, y a **APIs externas** (clima y novedades).
 
 ## 2. Integrantes
 
@@ -35,9 +36,20 @@ con ML Kit. Caso de estudio *Triskeledu SpA* · asignatura DSY1105 · Duoc UC. T
 
 ## 4. Endpoints utilizados
 
-### 4.1 Microservicios propios (Spring Boot 3.3, Java 17) — carpeta `microservicios/`
+### 4.1 Microservicios propios (Spring Boot 3.3, Spring Cloud 2023.0, Java 17) — carpeta `microservicios/`
 
-**usuarios-service** · `http://localhost:8081/api` (emulador: `10.0.2.2:8081`) · BD `usuarios`
+La app **no llama directo a los microservicios**: todas las peticiones van al **API Gateway** en `http://localhost:8080/api`
+(emulador: `http://10.0.2.2:8080/api/`). El gateway busca cada servicio por nombre en **Eureka** (`http://localhost:8761`) y le reenvía la petición:
+
+| Componente | Puerto | Función |
+| ----- | ----- | ----- |
+| `eureka-server` | 8761 | Registro de servicios (Netflix Eureka) |
+| `api-gateway` | 8080 | Entrada única (Spring Cloud Gateway): `/api/usuarios/{id}/progreso`, `/api/ranking` → `lb://progreso-service`; `/api/usuarios`, `/api/auth` → `lb://usuarios-service`; `/api/puntos`, `/api/capsulas` → `lb://contenido-service` |
+| `usuarios-service` | 8081 (interno) | Cuentas: registro, login y perfil |
+| `contenido-service` | 8082 (interno) | Puntos turísticos y cápsulas |
+| `progreso-service` | 8083 (interno) | Cápsulas completadas, puntajes y ranking. Llama por Eureka a contenido (cuánto vale cada cápsula) y a usuarios (nombres del ranking) |
+
+**usuarios-service** · vía gateway `http://localhost:8080/api` · BD `usuarios`
 
 | Método | Ruta | Uso en la app |
 | ----- | ----- | ----- |
@@ -47,11 +59,17 @@ con ML Kit. Caso de estudio *Triskeledu SpA* · asignatura DSY1105 · Duoc UC. T
 | PUT | `/usuarios/{id}` | Editar perfil |
 | PUT | `/usuarios/{id}/clave` | Cambiar contraseña |
 | DELETE | `/usuarios/{id}` | Eliminar jugador (panel Admin) |
-| GET | `/ranking` | Ranking |
-| POST | `/usuarios/{id}/progreso/{capsulaId}` | Registrar cápsula completada (idempotente) |
-| GET | `/usuarios/{id}/progreso` | Cápsulas completadas |
 
-**contenido-service** · `http://localhost:8082/api` (emulador: `10.0.2.2:8082`) · BD `contenido`
+**progreso-service** · vía gateway `http://localhost:8080/api` · BD `progreso`
+
+| Método | Ruta | Uso en la app |
+| ----- | ----- | ----- |
+| POST | `/usuarios/{id}/progreso/{capsulaId}` | Registrar cápsula completada (idempotente). **Los puntos los decide el servidor** según contenido-service |
+| POST | `/usuarios/{id}/progreso/{capsulaId}/selfie` | Bono de +100 por la selfie validada (una vez por cápsula) |
+| GET | `/usuarios/{id}/progreso` | Cápsulas completadas |
+| GET | `/ranking` | Ranking (puntajes + nombres de usuarios-service) |
+
+**contenido-service** · vía gateway `http://localhost:8080/api` · BD `contenido`
 
 | Método | Ruta | Uso en la app |
 | ----- | ----- | ----- |
@@ -77,40 +95,40 @@ Cada API usa su propio cliente Retrofit; ninguna escribe en Room ni se mezcla co
 
 **Requisitos:** Android Studio reciente (AGP 9.x), JDK 17+, Docker Desktop (o Maven para ejecución local), emulador Pixel 7 API 35 o teléfono físico Android 7+ (API 24+).
 
-1. **Levantar el backend (MySQL + microservicios):**
-    - **Opción recomendada — Todo en Docker** (MySQL en `3306`, `usuarios-service` en `8081` y `contenido-service` en `8082`):
+1. **Levantar el backend (MySQL + Eureka + microservicios + API Gateway):**
+    - **Opción recomendada — Todo en Docker** (MySQL en `3306`, Eureka en `8761`, API Gateway en `8080`; usuarios, contenido y progreso solo accesibles a través del gateway):
       ```bash
       cd microservicios
       docker compose --profile completo up -d --build
       docker compose ps
       ```
-    - **Opción alternativa — Solo MySQL en Docker + microservicios con Maven** (en tres terminales):
+      Comprobar en `http://localhost:8761` que aparecen `API-GATEWAY`, `USUARIOS-SERVICE`, `CONTENIDO-SERVICE` y `PROGRESO-SERVICE`, y que `http://localhost:8080/api/ranking` responde.
+    - **Opción alternativa — Solo MySQL en Docker + servicios con Maven** (en cinco terminales, en este orden):
       ```bash
       cd microservicios && docker compose up -d
+      cd microservicios/eureka-server     && mvn spring-boot:run
       cd microservicios/usuarios-service  && mvn spring-boot:run "-Dspring-boot.run.profiles=mysql"
       cd microservicios/contenido-service && mvn spring-boot:run "-Dspring-boot.run.profiles=mysql"
+      cd microservicios/progreso-service  && mvn spring-boot:run "-Dspring-boot.run.profiles=mysql"
+      cd microservicios/api-gateway       && mvn spring-boot:run
       ```
-      *(Sin el perfil `mysql`, `mvn spring-boot:run` levanta ambos servicios usando H2 local).*
+      *(Sin el perfil `mysql`, usuarios, contenido y progreso usan H2 local y no hace falta Docker).*
 
 2. **Ejecutar la app Android:**
-    - **En emulador:** abrir la carpeta del proyecto en Android Studio → *Gradle Sync* → elegir el emulador → **Run ▶** (usa `http://10.0.2.2:8081/api/` y `http://10.0.2.2:8082/api/` por defecto).
-    - **En teléfono físico por USB con `adb reverse` (recomendado):**
-        1. Conectar el celular con depuración USB activa y crear el túnel de puertos desde la terminal de Android Studio:
+    - **En teléfono físico por USB con `adb reverse` (configuración por defecto del proyecto, la de la demostración):**
+        1. Conectar el celular con depuración USB activa, aceptar en el celular el aviso *¿Permitir depuración USB?* y crear el túnel al gateway desde la terminal de Android Studio:
            ```bash
            adb devices
-           adb reverse tcp:8081 tcp:8081
-           adb reverse tcp:8082 tcp:8082
+           adb reverse tcp:8080 tcp:8080
            adb reverse --list
            ```
-        2. Agregar en `gradle.properties` (raíz del proyecto):
-           ```properties
-           urlUsuarios=http://localhost:8081/api/
-           urlContenido=http://localhost:8082/api/
-           ```
-        3. Ejecutar *Gradle Sync* y luego **Run ▶** sobre el dispositivo físico. *(Al volver al emulador, quitar esas dos líneas de `gradle.properties` y sincronizar).*
-    - **En teléfono físico por Wi-Fi (alternativa):** con el PC y el celular en la misma red y los puertos `8081`/`8082` abiertos en el firewall:
+           `adb devices` debe mostrar el celular como `device` (no `unauthorized`). El túnel se pierde al desconectar el cable o reiniciar el celular: repetir `adb reverse`.
+        2. Comprobar en el **Chrome del celular** que abre `http://localhost:8080/api/ranking` (si muestra el JSON, la app también llegará).
+        3. `gradle.properties` ya trae `urlApi=http://localhost:8080/api/`: *Gradle Sync* → elegir el celular → **Run ▶**.
+    - **En emulador:** comentar la línea `urlApi=...` de `gradle.properties` → *Gradle Sync* → elegir el emulador → **Run ▶** (la app usa el gateway en `http://10.0.2.2:8080/api/`).
+    - **En teléfono físico por Wi-Fi (alternativa):** con el PC y el celular en la misma red y el puerto `8080` abierto en el firewall:
       ```bash
-      ./gradlew assembleDebug -PurlUsuarios=http://IP_DEL_PC:8081/api/ -PurlContenido=http://IP_DEL_PC:8082/api/
+      ./gradlew assembleDebug -PurlApi=http://IP_DEL_PC:8080/api/
       ```
 
 3. **Ingresar a la aplicación:** iniciar sesión con `Admin/123`, `GenCont/123`, `demo/demo1234` o registrar un jugador nuevo (ver sección 7).
@@ -121,7 +139,7 @@ Cada API usa su propio cliente Retrofit; ninguna escribe en Room ni se mezcla co
       ./gradlew testDebugUnitTest --rerun-tasks
       ```
       El reporte HTML se genera en `app/build/reports/tests/testDebugUnitTest/index.html`. Para ver el porcentaje de cobertura en Android Studio: clic derecho en `app/src/test/java` → *More Run/Debug* → *Run 'Tests in java' with Coverage* (detalle en `docs/PRUEBAS_Y_COBERTURA.md`).
-    - **Microservicios:** ejecutar `mvn test` dentro de `microservicios/usuarios-service` y `microservicios/contenido-service`.
+    - **Microservicios:** ejecutar `mvn test` dentro de `microservicios/usuarios-service`, `microservicios/contenido-service`, `microservicios/progreso-service` y `microservicios/api-gateway`.
 
 5. **Generar y verificar el APK firmado:**
     - Seguir `docs/GUIA_APK_FIRMADO.md` (`keytool` → `keystore.properties` → `./gradlew assembleRelease`).
@@ -241,6 +259,7 @@ Base de datos relacional local `aprendo_ia_santiago.db` gestionada con **Room**,
 | ----- | ----- | ----- | ----- | ----- |
 | usuarios-service | H2 en archivo | `microservicios/usuarios-service/data/usuarios` | MySQL `usuarios_db` (perfil `mysql`) | `http://localhost:8081/h2-console` (JDBC `jdbc:h2:file:./data/usuarios`, usuario `sa`, sin clave) |
 | contenido-service | H2 en archivo | `microservicios/contenido-service/data/contenido` | MySQL `contenido_db` (perfil `mysql`) | `http://localhost:8082/h2-console` (JDBC `jdbc:h2:file:./data/contenido`) |
+| progreso-service | H2 en archivo | `microservicios/progreso-service/data/progreso` | MySQL `progreso_db` (perfil `mysql`) | `http://localhost:8083/h2-console` (JDBC `jdbc:h2:file:./data/progreso`) |
 
 Las tablas las crea JPA/Hibernate automáticamente (`ddl-auto: update`) a partir de las entidades; no hay scripts SQL manuales.
 Al primer arranque se cargan datos sintéticos (`DatosIniciales`). Para ver la base local de Room en Android Studio: *View > Tool Windows > App Inspection > Database Inspector*.
@@ -249,9 +268,19 @@ Al primer arranque se cargan datos sintéticos (`DatosIniciales`). Para ver la b
 
 ```
 UI (Jetpack Compose)  ──observa──►  ViewModel (StateFlow)  ──consume──►  Repositorios  ──┬──►  DAO (Room / SQLite)  [base local, funciona sin red]
-                                                                                    ├──►  Retrofit → microservicios Spring Boot (8081 / 8082)
+                                                                                    ├──►  Retrofit → API Gateway (8080) → microservicios (vía Eureka)
                                                                                     └──►  Retrofit → APIs externas (Open-Meteo, JSONPlaceholder)
 
+```
+
+Backend (carpeta `microservicios/`):
+
+```
+App Android ──► api-gateway :8080 ──┬─► lb://usuarios-service   (8081, BD usuarios)   cuentas y perfil
+                     │              ├─► lb://contenido-service  (8082, BD contenido)  puntos y cápsulas
+                     │              └─► lb://progreso-service   (8083, BD progreso)   puntajes y ranking
+                     │                        └─ llama por Eureka a contenido (valor de cada cápsula) y a usuarios (nombres)
+                     └──── todos se registran en ──► eureka-server :8761
 ```
 
 ```
@@ -282,7 +311,7 @@ app/src/main/java/com/example/aprendoiasantiago/
 ```
 ├── app/                 App Android (Kotlin + Compose)
 │   └── src/test, src/androidTest   Pruebas unitarias y de interfaz
-├── microservicios/      usuarios-service (8081) y contenido-service (8082), Spring Boot
+├── microservicios/      eureka-server (8761), api-gateway (8080), usuarios-service (8081), contenido-service (8082) y progreso-service (8083), Spring Boot + Spring Cloud
 ├── docs/                Plan de la evaluación, pruebas/cobertura, guía de APK firmado, paso a paso de entrega
 │   ├── capturas/        Evidencias (APK, .jks, tests, Trello, GitHub)
 │   ├── media/           Videos del proyecto
@@ -296,7 +325,9 @@ app/src/main/java/com/example/aprendoiasantiago/
 | Requisito | Estado | Dónde está |
 | ----- | ----- | ----- |
 | Interfaz completa y funcional | ✅ | `ui/` · navegación en `navigation/AppNavigation.kt` |
-| Microservicios Spring Boot con BD y endpoints | ✅ | `microservicios/` (`usuarios-service` 8081 y `contenido-service` 8082 + MySQL en Docker) |
+| Microservicios Spring Boot con BD y endpoints | ✅ | `microservicios/` (`usuarios-service`, `contenido-service` y `progreso-service`, cada uno con su BD + MySQL en Docker) |
+| Descubrimiento de servicios y API Gateway | ✅ | `microservicios/eureka-server` (Eureka, 8761) y `microservicios/api-gateway` (Spring Cloud Gateway, 8080) |
+| Comunicación entre microservicios | ✅ | `progreso-service` llama por nombre (Eureka + `@LoadBalanced`) a `contenido-service` y `usuarios-service` (`ServiciosRemotos.java`) |
 | App integrada con CRUD en tiempo real | ✅ | `data/remote/MicroserviciosApi.kt`, `ServidorRepository`, Admin/GenCont |
 | API externa con Retrofit visible en la UI | ✅ | Clima (Open-Meteo en Detalle del punto) y Novedades (JSONPlaceholder) |
 | Pruebas unitarias ≥ 80 % de la lógica | ✅ | `app/src/test` (200 pruebas en verde con JUnit, Kotest y MockK) |

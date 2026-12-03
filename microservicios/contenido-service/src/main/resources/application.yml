@@ -16,13 +16,23 @@ spring:
     console:
       enabled: true   # http://localhost:8082/h2-console
 
+# Registro en Eureka. En Docker, EUREKA_URL=http://eureka:8761/eureka
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    prefer-ip-address: true                  # en Docker el gateway llega por IP, no por el id del contenedor
+    lease-renewal-interval-in-seconds: 5     # demo: el gateway lo ve en segundos (por defecto ~30 s)
+    lease-expiration-duration-in-seconds: 15
+
 ---
 spring:
   config:
     activate:
       on-profile: mysql
   datasource:
-    url: jdbc:mysql://${DB_HOST:localhost}:3306/contenido_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://${DB_HOST:localhost}:3306/contenido_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
     username: ${DB_USER:root}
     password: ${DB_PASSWORD:root}
   h2:

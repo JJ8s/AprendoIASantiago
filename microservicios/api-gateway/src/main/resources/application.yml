@@ -1,0 +1,38 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      # Las rutas se reenvían tal cual (sin reescribir el path).
+      # lb://nombre = se busca en Eureka y se reparte entre las instancias registradas.
+      routes:
+        # Va primero (order -1): /api/usuarios/{id}/progreso también calzaría con /api/usuarios/** de la ruta siguiente.
+        - id: progreso
+          uri: lb://progreso-service
+          order: -1
+          predicates:
+            - Path=/api/usuarios/*/progreso/**,/api/ranking/**,/api/progreso/**
+        - id: usuarios
+          uri: lb://usuarios-service
+          predicates:
+            - Path=/api/usuarios/**,/api/auth/**
+        - id: contenido
+          uri: lb://contenido-service
+          predicates:
+            - Path=/api/puntos/**,/api/capsulas/**
+      httpclient:
+        connect-timeout: 2000   # ms: un servicio inalcanzable responde 503 rápido (antes del timeout de la app)
+    loadbalancer:
+      cache:
+        ttl: 5s                 # demo: ve instancias nuevas o caídas en segundos (por defecto 35 s)
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
